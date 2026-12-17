@@ -78,50 +78,107 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- Shop: Steel Storm Shelter photo gallery ---
-    // (optional second item = alt text). Until photos are added, a
-    // "photos coming soon" tile is shown instead of broken images.
+    // --- Shop: Steel Storm Shelter photo gallery + lightbox ---
+    // Photos live in  images/stormimages/  and are named storm1 ... storm6.
+    // If your files end in .jpeg or .png instead of .jpg, change fileExtension below.
+    // (If a file isn't found, the other common extensions are tried automatically.)
     const shelterGrid = document.getElementById('shelter-grid');
     if (shelterGrid) {
-        const shelterBase = "images/gallery/";
-        const shelterPhotos = [
-            ["bathroom.jpg", "Steel storm shelter exterior"],
-        ];
+        const folder = "images/stormimages/";
+        const count = 6;
+        const fileExtension = ".jpg";
+        const extensions = [fileExtension, ".jpg", ".jpeg", ".png", ".webp", ".JPG", ".JPEG", ".PNG"]
+            .filter((ext, idx, all) => all.indexOf(ext) === idx);
 
-        if (shelterPhotos.length === 0) {
-            const tile = document.createElement("div");
-            tile.className = "shelter-placeholder";
-            tile.textContent = "Photos coming soon";
-            shelterGrid.appendChild(tile);
-        } else {
-            shelterPhotos.forEach(([filename, alt]) => {
-                const wrapper = document.createElement("div");
-                wrapper.classList.add("gallery-item-wrap");
-                const img = document.createElement("img");
-                img.src = shelterBase + filename;
-                img.alt = alt || "Steel storm shelter";
-                img.loading = "lazy";
-                img.decoding = "async";
-                img.classList.add("gallery-item");
-                wrapper.appendChild(img);
-                shelterGrid.appendChild(wrapper);
+        for (let i = 1; i <= count; i++) {
+            const wrapper = document.createElement("button");
+            wrapper.type = "button";
+            wrapper.className = "gallery-item-wrap shelter-thumb";
+            wrapper.setAttribute("aria-label", "View storm shelter photo " + i + " larger");
+
+            const img = document.createElement("img");
+            img.alt = "Steel storm shelter, photo " + i + " of " + count;
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.classList.add("gallery-item");
+
+            let tryIndex = 0;
+            img.addEventListener("error", () => {
+                tryIndex++;
+                if (tryIndex < extensions.length) {
+                    img.src = folder + "storm" + i + extensions[tryIndex];
+                } else {
+                    wrapper.remove();   // no file found: don't leave a broken tile
+                }
             });
-        }
-    }
+            img.src = folder + "storm" + i + extensions[0];
 
-    // --- Shop: safety net for the Stripe "Buy Now" link ---
-    // If the real Stripe link has not been pasted into shop.html yet, don't
-    // send customers to a dead URL — send them to the contact form instead.
-    const buyBtn = document.getElementById('buy-now-btn');
-    if (buyBtn) {
-        const href = buyBtn.getAttribute('href') || '';
-        if (!href.startsWith('https://buy.stripe.com/')) {
-            buyBtn.setAttribute('href', 'index.html#contact');
-            buyBtn.textContent = 'Contact Us to Purchase';
-        } else {
-            buyBtn.setAttribute('target', '_blank');
-            buyBtn.setAttribute('rel', 'noopener noreferrer');
+            wrapper.appendChild(img);
+            shelterGrid.appendChild(wrapper);
+            wrapper.addEventListener("click", () => openLightbox(wrapper));
         }
+
+        // ----- Lightbox -----
+        const lightbox = document.createElement("div");
+        lightbox.className = "lightbox";
+        lightbox.setAttribute("role", "dialog");
+        lightbox.setAttribute("aria-modal", "true");
+        lightbox.setAttribute("aria-label", "Storm shelter photo viewer");
+        lightbox.hidden = true;
+        lightbox.innerHTML =
+            '<button type="button" class="lightbox-btn lightbox-close" aria-label="Close">&times;</button>' +
+            '<button type="button" class="lightbox-btn lightbox-prev" aria-label="Previous photo">&#8249;</button>' +
+            '<img class="lightbox-img" alt="">' +
+            '<button type="button" class="lightbox-btn lightbox-next" aria-label="Next photo">&#8250;</button>' +
+            '<p class="lightbox-count"></p>';
+        document.body.appendChild(lightbox);
+
+        const lbImg = lightbox.querySelector(".lightbox-img");
+        const lbCount = lightbox.querySelector(".lightbox-count");
+        let current = 0;
+
+        const thumbs = () => Array.from(shelterGrid.querySelectorAll(".shelter-thumb"));
+
+        function show(index) {
+            const list = thumbs();
+            if (!list.length) return;
+            current = (index + list.length) % list.length;
+            const src = list[current].querySelector("img");
+            lbImg.src = src.currentSrc || src.src;
+            lbImg.alt = src.alt;
+            lbCount.textContent = (current + 1) + " / " + list.length;
+        }
+        function openLightbox(wrapper) {
+            show(thumbs().indexOf(wrapper));
+            lightbox.hidden = false;
+            document.body.style.overflow = "hidden";
+            lightbox.querySelector(".lightbox-close").focus();
+        }
+        function closeLightbox() {
+            lightbox.hidden = true;
+            document.body.style.overflow = "";
+        }
+
+        lightbox.querySelector(".lightbox-close").addEventListener("click", closeLightbox);
+        lightbox.querySelector(".lightbox-prev").addEventListener("click", () => show(current - 1));
+        lightbox.querySelector(".lightbox-next").addEventListener("click", () => show(current + 1));
+        lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+        document.addEventListener("keydown", (e) => {
+            if (lightbox.hidden) return;
+            if (e.key === "Escape") closeLightbox();
+            if (e.key === "ArrowLeft") show(current - 1);
+            if (e.key === "ArrowRight") show(current + 1);
+        });
+
+        // Swipe left/right on touch devices
+        let touchX = null;
+        lightbox.addEventListener("touchstart", (e) => { touchX = e.changedTouches[0].clientX; }, { passive: true });
+        lightbox.addEventListener("touchend", (e) => {
+            if (touchX === null) return;
+            const dx = e.changedTouches[0].clientX - touchX;
+            if (Math.abs(dx) > 50) show(dx < 0 ? current + 1 : current - 1);
+            touchX = null;
+        });
     }
 
     // --- Contact Form Submission via Formspree ---
